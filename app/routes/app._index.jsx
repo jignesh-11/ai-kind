@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { 
   Page, 
   Layout, 
@@ -40,6 +40,7 @@ export const loader = async ({ request }) => {
   return json({
     descriptionsGenerated: stats?.descriptionsGenerated || 0,
     seoGenerated:          stats?.seoGenerated          || 0,
+    altTextGenerated:      stats?.altTextGenerated      || 0,
     planName:              stats?.planName              || FREE_PLAN,
     usageCount:            stats?.monthlyUsageCount     || 0,
   });
@@ -72,14 +73,36 @@ function FeatureItem({ title, description, icon, onAction, isPro }) {
   );
 }
 
+const REVIEW_DISMISS_KEY = "copyspark_review_prompt_dismissed_v1";
+const REVIEW_URL = "https://apps.shopify.com/copyspark-ai-seo-description#modal-show=WriteReviewModal";
+
 export default function Dashboard() {
-  const { descriptionsGenerated, seoGenerated, planName, usageCount } = useLoaderData() || {};
+  const { descriptionsGenerated, seoGenerated, altTextGenerated, planName, usageCount } = useLoaderData() || {};
   const navigate = useNavigate();
+  const [reviewDismissed, setReviewDismissed] = useState(true);
 
   const isFree = planName === FREE_PLAN;
   const currentPlanConfig = PLAN_CONFIG[planName] || PLAN_CONFIG[FREE_PLAN];
   const totalCredits = currentPlanConfig.credits;
   const progress = totalCredits === 999999 ? 100 : Math.min(100, (usageCount / (totalCredits || 1)) * 100);
+  const totalGenerated = (descriptionsGenerated || 0) + (seoGenerated || 0) + (altTextGenerated || 0);
+
+  useEffect(() => {
+    try {
+      setReviewDismissed(window.localStorage.getItem(REVIEW_DISMISS_KEY) === "1");
+    } catch {
+      setReviewDismissed(false);
+    }
+  }, []);
+
+  const handleDismissReview = () => {
+    setReviewDismissed(true);
+    try {
+      window.localStorage.setItem(REVIEW_DISMISS_KEY, "1");
+    } catch {
+      // ignore storage errors in restricted iframes
+    }
+  };
 
   useEffect(() => {
     const pingBackend = async () => {
@@ -179,6 +202,19 @@ export default function Dashboard() {
               {isFree && (
                 <Banner title="Early Bird Special" tone="info" action={{content: 'Upgrade', onAction: () => navigate("/app/plans")}}>
                   <p>Unlock all features with 50% off Pro!</p>
+                </Banner>
+              )}
+              {totalGenerated >= 3 && !reviewDismissed && (
+                <Banner
+                  title="Share your feedback"
+                  tone="success"
+                  onDismiss={handleDismissReview}
+                  action={{
+                    content: "Leave a review",
+                    onAction: () => window.open(REVIEW_URL, "_blank", "noopener,noreferrer"),
+                  }}
+                >
+                  <p>You&apos;ve generated {totalGenerated} items with CopySpark AI. Honest reviews help other merchants evaluate the app.</p>
                 </Banner>
               )}
               <Card>
